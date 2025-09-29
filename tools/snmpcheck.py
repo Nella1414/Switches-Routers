@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""
+r"""
 SNMP v2c validation helper (GET and WALK) using pysnmp.
 
 Examples (PowerShell):
@@ -15,20 +15,20 @@ Exit codes:
 
 import argparse
 import sys
-from pysnmp.hlapi import (
-    SnmpEngine,
+from pysnmp.hlapi.v3arch import (
+     SnmpEngine,
     CommunityData,
     UdpTransportTarget,
     ContextData,
     ObjectType,
     ObjectIdentity,
-    getCmd,
-    nextCmd,
+    get_cmd,
+    next_cmd
 )
 
 
 def snmp_get(host: str, community: str, oid: str, timeout: int = 2, retries: int = 2) -> int:
-    iterator = getCmd(
+    iterator = get_cmd(
         SnmpEngine(),
         CommunityData(community, mpModel=1),  # v2c
         UdpTransportTarget((host, 161), timeout=timeout, retries=retries),
