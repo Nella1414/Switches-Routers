@@ -1,10 +1,50 @@
-"""Adaptador alternativo para SNMPv3 (authPriv) implementando MetricsProviderPort."""
-from typing import Optional
-from pysnmp.hlapi import (
-    SnmpEngine, UsmUserData, UdpTransportTarget, ContextData,
-    ObjectType, ObjectIdentity, getCmd, usmHMACSHAAuthProtocol,
-    usmAesCfb128Protocol
-)
+"""Adaptador alternativo para SNMPv3 (authPriv) implementando MetricsProviderPort.
+
+Compatibilidad con pysnmp:
+- 4.x/6.x: hlapi clásico (getCmd)
+- 7.x: v1arch asyncio (get_cmd) envuelto con asyncio.run
+"""
+from typing import Optional, Tuple
+import asyncio
+
+_USE_V1ARCH = False
+try:
+    from pysnmp.hlapi import (
+        SnmpEngine,
+        UsmUserData,
+        UdpTransportTarget,
+        ContextData,
+        ObjectType,
+        ObjectIdentity,
+        getCmd,
+        usmHMACSHAAuthProtocol,
+        usmAesCfb128Protocol,
+    )
+
+    def _snmp_get_tuple_v3(user, target, context, obj):
+        it = getCmd(SnmpEngine(), user, target, context, obj)
+        return next(it)
+except Exception:
+    _USE_V1ARCH = True
+    from pysnmp.hlapi.v1arch import (
+        SnmpDispatcher,
+        UsmUserData,
+        UdpTransportTarget,
+        ObjectType,
+        ObjectIdentity,
+        get_cmd,
+        usmHMACSHAAuthProtocol,
+        usmAesCfb128Protocol,
+    )
+
+    class ContextData:  # Compat placeholder
+        def __init__(self) -> None:
+            pass
+
+    def _snmp_get_tuple_v3(user, target, context, obj):
+        async def _run():
+            return await get_cmd(SnmpDispatcher(), user, target, obj)
+        return asyncio.run(_run())
 from ..domain.ports import MetricsProviderPort
 from .snmp_adapter import CPU_OID, TEMP_OID, UPTIME_OID
 

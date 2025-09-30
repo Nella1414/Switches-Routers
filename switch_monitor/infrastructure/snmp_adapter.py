@@ -1,12 +1,74 @@
 """Adaptador SNMP que implementa MetricsProviderPort.
-Requiere pysnmp: pip install pysnmp
+
+Compatibilidad:
+- pysnmp 4.x/6.x: usa pysnmp.hlapi con getCmd (sincrónico)
+- pysnmp 7.x: usa pysnmp.hlapi.v1arch con get_cmd (asíncrono) y lo envuelve con asyncio.run
+
+Nota: El usuario gestiona dependencias con UV, asegúrate de ejecutar dentro del entorno (Activate.ps1) o usar `uv run`.
 """
-from typing import Optional
-from pysnmp.hlapi import (
-    SnmpEngine, CommunityData, UdpTransportTarget, ContextData,
-    ObjectType, ObjectIdentity, getCmd
-)
+from typing import Optional, Tuple
+import sys
+
 from ..domain.ports import MetricsProviderPort
+
+# Capa de compatibilidad con pysnmp
+_USE_V1ARCH = False
+try:
+    # Ruta “clásica” (pysnmp 4.x/6.x)
+    from pysnmp.hlapi import (
+        SnmpEngine,
+        CommunityData,
+        UdpTransportTarget,
+        ContextData,
+        ObjectType,
+        ObjectIdentity,
+        getCmd,
+    )
+
+    def _snmp_get_tuple(
+        community: "CommunityData",
+        host: str,
+        port: int,
+        timeout: int,
+        retries: int,
+        context: "ContextData",
+        obj: "ObjectType",
+    ) -> Tuple[object, object, object, tuple]:
+        target = UdpTransportTarget((host, port), timeout=timeout, retries=retries)
+        iterator = getCmd(SnmpEngine(), community, target, context, obj)
+        return next(iterator)
+
+except Exception:  # ImportError u otras diferencias de versión
+    # API nueva (pysnmp 7.x) – v1arch asyncio
+    _USE_V1ARCH = True
+    import asyncio
+    from pysnmp.hlapi.v1arch import (
+        SnmpDispatcher,
+        CommunityData,
+        UdpTransportTarget,
+        ObjectType,
+        ObjectIdentity,
+        get_cmd,
+    )
+
+    class ContextData:  # Compat: no se usa en v1arch
+        def __init__(self) -> None:
+            pass
+
+    def _snmp_get_tuple(
+        community: "CommunityData",
+        host: str,
+        port: int,
+        timeout: int,
+        retries: int,
+        context: "ContextData",
+        obj: "ObjectType",
+    ) -> Tuple[object, object, object, tuple]:
+        async def _run():
+            target = await UdpTransportTarget.create((host, port), timeout=timeout, retries=retries)
+            return await get_cmd(SnmpDispatcher(), community, target, obj)
+
+        return asyncio.run(_run())
 
 # OIDs de ejemplo (varían según modelo/fabricante del switch)
 # CPU (Cisco 5s average): 1.3.6.1.4.1.9.2.1.57.0  (ejemplo)
@@ -30,14 +92,17 @@ class SNMPMetricsProvider(MetricsProviderPort):
         self.retries = retries
 
     def _get_single_value(self, host: str, oid: str) -> Optional[float]:
-        iterator = getCmd(
-            SnmpEngine(),
-            CommunityData(self.community, mpModel=0),  # SNMPv1/v2c
-            UdpTransportTarget((host, self.port), timeout=self.timeout, retries=self.retries),
+        # Para v2c en pysnmp 4/6/7: usar mpModel=1 (v2c)
+        mp_model = 1
+        errorIndication, errorStatus, errorIndex, varBinds = _snmp_get_tuple(
+            CommunityData(self.community, mpModel=mp_model),
+            host,
+            self.port,
+            self.timeout,
+            self.retries,
             ContextData(),
-            ObjectType(ObjectIdentity(oid))
+            ObjectType(ObjectIdentity(oid)),
         )
-        errorIndication, errorStatus, errorIndex, varBinds = next(iterator)
         if errorIndication:
             return None
         if errorStatus:
