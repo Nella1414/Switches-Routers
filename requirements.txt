@@ -1,1 +1,2 @@
-pysnmp>=4.4.12
+# Use modern pysnmp 7.x (asyncio-based) compatible with Python 3.13+
+pysnmp>=7.1.16
