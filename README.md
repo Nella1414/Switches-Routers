@@ -32,6 +32,17 @@ Software en tu PC:
 - Python 3.10+ instalado y agregado a PATH.
 - Terminal de consola para el switch (PuTTY / Tera Term / screen / minicom).
 - (Opcional) Paquete Net-SNMP para ejecutar `snmpwalk` y validar OIDs.
+  - Windows: descarga el instalador oficial de Net-SNMP y luego agrega la carpeta bin al PATH de tu sesión de PowerShell:
+    - Instalador: https://sourceforge.net/projects/net-snmp/files/net-snmp%20binaries/5.5-binaries/net-snmp-5.5.0-2.x64.exe/download
+    - Agregar a PATH (solo para la sesión actual):
+      ```powershell
+      $env:PATH += ";C:\usr\bin"
+      ```
+    - Para hacerlo permanente, ve a Configuración del sistema -> Variables de entorno -> edita PATH del usuario y añade `C:\usr\bin` o usa el siguiente comando en PowerShell:
+      ```powershell
+      setx PATH "$($env:PATH);C:\usr\bin"
+      ```
+    
 
 Switch:
 - Acceso físico (consola) inicial si aún no está configurada la IP de gestión.
@@ -56,14 +67,14 @@ Switch:
 Ejemplo Cisco IOS (ajusta interfaz / VLAN):
 ```
 interface vlan 10
- ip address 192.168.1.10 255.255.255.0
+ ip address 10.2.65.10 255.255.255.0
  no shutdown
 exit
-ip default-gateway 192.168.1.1
+ip default-gateway 10.2.65.1
 ```
 Verifica conectividad desde tu PC (ping):
 ```powershell
-ping 192.168.1.10
+ping 10.2.65.10
 ```
 
 ---
@@ -78,7 +89,7 @@ write memory
 O restringiendo por ACL:
 ```
 ip access-list standard SNMP-MON
- permit 192.168.1.50 0.0.0.0   ! (host de monitoreo)
+ permit 10.2.65.50 0.0.0.0   ! (host de monitoreo)
 snmp-server community LAB-READ RO SNMP-MON
 ```
 
@@ -94,10 +105,19 @@ Luego usar el adaptador `SNMPv3MetricsProvider` en código.
 
 ---
 ## 6. Verificar OIDs con snmpwalk (recomendado)
-Instala Net-SNMP (Windows) o en Linux:
+Instalación rápida de Net-SNMP en Windows:
+
+1) Descarga y ejecuta el instalador:
+  https://sourceforge.net/projects/net-snmp/files/net-snmp%20binaries/5.5-binaries/net-snmp-5.5.0-2.x64.exe/download
+2) Abre PowerShell y agrega la carpeta bin a tu PATH de la sesión (si no reiniciaste):
+  ```powershell
+  $env:PATH += ";C:\usr\bin"
+  ```
+
+Luego prueba con `snmpwalk` (ajusta IP y comunidad a tu entorno):
 ```
-snmpwalk -v2c -c LAB-READ 192.168.1.10 1.3.6.1.2.1.1.1.0      # sysDescr
-snmpwalk -v2c -c LAB-READ 192.168.1.10 1.3.6.1.2.1.1.3.0      # sysUpTime
+snmpwalk -v2c -c LAB-READ 10.2.65.10 1.3.6.1.2.1.1.1.0      # sysDescr
+snmpwalk -v2c -c LAB-READ 10.2.65.10 1.3.6.1.2.1.1.3.0      # sysUpTime
 ```
 Para CPU en Cisco (ejemplos):
 - CISCO-PROCESS-MIB: `1.3.6.1.4.1.9.2.1.57.0` (5s average)
@@ -126,11 +146,11 @@ deactivate
 ---
 ## 8. Ejecución básica (SNMP v2c)
 ```powershell
-python -m switch_monitor.interfaces.cli --host 192.168.1.10 --name core-switch --community LAB-READ
+python -m switch_monitor.interfaces.cli --host 10.2.65.10 --name core-switch --community LAB-READ
 ```
 o usando el wrapper:
 ```powershell
-python run_monitor.py --host 192.168.1.10 --name core-switch --community LAB-READ
+python run_monitor.py --host 10.2.65.10 --name core-switch --community LAB-READ
 ```
 
 Salida esperada (ejemplo):
@@ -151,12 +171,12 @@ Se generarán:
 
 Desactivar reporte:
 ```powershell
-python -m switch_monitor.interfaces.cli --host 192.168.1.10 --name core-switch --community LAB-READ --no-report
+python -m switch_monitor.interfaces.cli --host 10.2.65.10 --name core-switch --community LAB-READ --no-report
 ```
 
 Cambiar directorios:
 ```powershell
-python -m switch_monitor.interfaces.cli --host 192.168.1.10 --name core-switch --community LAB-READ --output-dir datos --reports-dir informes
+python -m switch_monitor.interfaces.cli --host 10.2.65.10 --name core-switch --community LAB-READ --output-dir datos --reports-dir informes
 ```
 
 ---
@@ -176,13 +196,83 @@ provider = SNMPv3MetricsProvider(
 repo = JSONFileRepository()
 report = MarkdownReportGenerator()
 use_case = CollectSwitchMetricsUseCase(provider, repo, report)
-metrics = use_case.execute(host='192.168.1.10', hostname='core-switch-v3')
+metrics = use_case.execute(host='10.2.65.10', hostname='core-switch-v3')
 print(metrics.to_dict())
 ```
 Ejecutar:
 ```powershell
 python snmpv3_run.py
 ```
+
+---
+## 17. Guía paso a paso (ejemplo red 10.2.65.0/24)
+Este flujo resume todo para un entorno donde tu PC está en 10.2.65.x con máscara 255.255.255.0.
+
+1) Red del PC
+  - Asegúrate de que tu PC tenga una IP del segmento 10.2.65.0/24 (ejemplo: 10.2.65.50, máscara 255.255.255.0, gateway 10.2.65.1 si aplica).
+
+2) Conexión por consola al switch (si aún no tiene IP de gestión)
+  - Conecta el cable de consola y abre PuTTY en modo Serial (ver sección 3 para detalles).
+
+3) Configura IP de gestión en el switch (ejemplo Cisco IOS)
+  ```
+  configure terminal
+  interface vlan 10
+   ip address 10.2.65.10 255.255.255.0
+   no shutdown
+  exit
+  ip default-gateway 10.2.65.1
+  end
+  write memory
+  ```
+  - Desde tu PC verifica conectividad:
+    ```powershell
+    ping 10.2.65.10
+    ```
+
+4) Habilita SNMP v2c en el switch (ejemplo)
+  ```
+  configure terminal
+  snmp-server community LAB-READ RO
+  end
+  write memory
+  ```
+
+5) Instala Net-SNMP en Windows
+  - Descarga el instalador oficial y ejecútalo:
+    https://sourceforge.net/projects/net-snmp/files/net-snmp%20binaries/5.5-binaries/net-snmp-5.5.0-2.x64.exe/download
+  - En PowerShell, añade la carpeta bin al PATH de tu sesión:
+    ```powershell
+    $env:PATH += ";C:\usr\bin"
+    ```
+
+6) Valida OIDs con snmpwalk (opcional pero recomendado)
+  ```powershell
+  snmpwalk -v2c -c LAB-READ 10.2.65.10 1.3.6.1.2.1.1.3.0   # sysUpTime
+  ```
+
+7) Prepara el entorno Python del proyecto
+  ```powershell
+  python -m venv .venv
+  ./.venv/Scripts/Activate.ps1
+  pip install -r requirements.txt
+  ```
+
+8) Ejecuta la recolección
+  ```powershell
+  python -m switch_monitor.interfaces.cli --host 10.2.65.10 --name core-switch --community LAB-READ
+  # o
+  python run_monitor.py --host 10.2.65.10 --name core-switch --community LAB-READ
+  ```
+
+9) Revisa resultados
+  - Métricas JSONL: `data/metrics_YYYYMMDD.jsonl`
+  - Reporte Markdown: `reports/reporte_core-switch_YYYYMMDD_HHMMSS.md`
+  - Si no quieres reporte: añade `--no-report` al comando.
+
+10) (Opcional) SNMP v3
+  - Si tu entorno usa SNMPv3, sigue la sección 9 y ajusta usuario/credenciales.
+
 
 ---
 ## 10. Cálculo real de memoria (pendiente)
@@ -199,7 +289,7 @@ Actualmente `get_memory_usage` retorna `None`. Para implementarlo:
 2. Crear tarea básica -> Trigger cada 5 minutos.
 3. Acción: Iniciar un programa:
    - Programa: `C:\ruta\a\python.exe`
-   - Argumentos: `-m switch_monitor.interfaces.cli --host 192.168.1.10 --name core-switch --community LAB-READ`
+  - Argumentos: `-m switch_monitor.interfaces.cli --host 10.2.65.10 --name core-switch --community LAB-READ`
    - Iniciar en: carpeta del proyecto (para crear correctamente `data/`).
 
 ---
@@ -241,11 +331,11 @@ python -m venv .venv
 pip install -r requirements.txt
 
 # 2. Probar conectividad
-ping 192.168.1.10
+ping 10.2.65.10
 
 # 3. Validar OIDs (ejemplo requiere snmpwalk instalado)
-snmpwalk -v2c -c LAB-READ 192.168.1.10 1.3.6.1.2.1.1.3.0
+snmpwalk -v2c -c LAB-READ 10.2.65.10 1.3.6.1.2.1.1.3.0
 
 # 4. Ejecutar recolección
-python -m switch_monitor.interfaces.cli --host 192.168.1.10 --name core-switch --community LAB-READ
+python -m switch_monitor.interfaces.cli --host 10.2.65.10 --name core-switch --community LAB-READ
 ```
