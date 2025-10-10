@@ -10,7 +10,7 @@ Nota: El usuario gestiona dependencias con UV, asegúrate de ejecutar dentro del
 from typing import Optional, Tuple
 import sys
 
-from ..domain.ports import MetricsProviderPort
+from ...domain.ports import MetricsProviderPort
 
 # Capa de compatibilidad con pysnmp
 _USE_V1ARCH = True

@@ -1,7 +1,7 @@
 from datetime import datetime
 from pathlib import Path
-from ..domain.ports import ReportGeneratorPort
-from ..domain.entities import SwitchMetrics
+from ...domain.ports import ReportGeneratorPort
+from ...domain.entities import SwitchMetrics
 
 
 class TxtReportGenerator(ReportGeneratorPort):

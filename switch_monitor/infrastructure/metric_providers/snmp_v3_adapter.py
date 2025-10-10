@@ -4,8 +4,12 @@ Compatibilidad con pysnmp:
 - 4.x/6.x: hlapi clásico (getCmd)
 - 7.x: v1arch asyncio (get_cmd) envuelto con asyncio.run
 """
-from typing import Optional, Tuple
+
+from typing import Optional
 import asyncio
+from ...domain.ports import MetricsProviderPort
+from .snmp_adapter import CPU_OID, TEMP_OID, UPTIME_OID
+
 
 _USE_V1ARCH = False
 try:
@@ -44,16 +48,29 @@ except Exception:
     def _snmp_get_tuple_v3(user, target, context, obj):
         async def _run():
             return await get_cmd(SnmpDispatcher(), user, target, obj)
+
         return asyncio.run(_run())
-from ..domain.ports import MetricsProviderPort
-from .snmp_adapter import CPU_OID, TEMP_OID, UPTIME_OID
 
 
 class SNMPv3MetricsProvider(MetricsProviderPort):
-    def __init__(self, username: str, auth_key: str, priv_key: str,
-                 auth_protocol=usmHMACSHAAuthProtocol, priv_protocol=usmAesCfb128Protocol,
-                 port: int = 161, timeout: int = 2, retries: int = 1):
-        self.user = UsmUserData(username, auth_key, priv_key, authProtocol=auth_protocol, privProtocol=priv_protocol)
+    def __init__(
+        self,
+        username: str,
+        auth_key: str,
+        priv_key: str,
+        auth_protocol=usmHMACSHAAuthProtocol,
+        priv_protocol=usmAesCfb128Protocol,
+        port: int = 161,
+        timeout: int = 2,
+        retries: int = 1,
+    ):
+        self.user = UsmUserData(
+            username,
+            auth_key,
+            priv_key,
+            authProtocol=auth_protocol,
+            privProtocol=priv_protocol,
+        )
         self.port = port
         self.timeout = timeout
         self.retries = retries
@@ -62,9 +79,11 @@ class SNMPv3MetricsProvider(MetricsProviderPort):
         iterator = getCmd(
             SnmpEngine(),
             self.user,
-            UdpTransportTarget((host, self.port), timeout=self.timeout, retries=self.retries),
+            UdpTransportTarget(
+                (host, self.port), timeout=self.timeout, retries=self.retries
+            ),
             ContextData(),
-            ObjectType(ObjectIdentity(oid))
+            ObjectType(ObjectIdentity(oid)),
         )
         errorIndication, errorStatus, errorIndex, varBinds = next(iterator)
         if errorIndication:
