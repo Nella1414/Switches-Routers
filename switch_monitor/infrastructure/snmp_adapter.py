@@ -6,6 +6,7 @@ Compatibilidad:
 
 Nota: El usuario gestiona dependencias con UV, asegúrate de ejecutar dentro del entorno (Activate.ps1) o usar `uv run`.
 """
+
 from typing import Optional, Tuple
 import sys
 
@@ -39,7 +40,9 @@ try:
         obj: "ObjectType",
     ) -> Tuple[object, object, object, tuple]:
         async def _run():
-            target = await UdpTransportTarget.create((host, port), timeout=timeout, retries=retries)
+            target = await UdpTransportTarget.create(
+                (host, port), timeout=timeout, retries=retries
+            )
             return await get_cmd(SnmpDispatcher(), community, target, obj)
 
         return asyncio.run(_run())
@@ -70,6 +73,7 @@ except Exception:
         iterator = getCmd(SnmpEngine(), community, target, context, obj)
         return next(iterator)
 
+
 """
 OIDs de ejemplo (varían según modelo/fabricante del switch)
 - CPU (Cisco): preferir CISCO-PROCESS-MIB cpmCPUTotal5sec.1; fallback OLD-CISCO-CPU-MIB avgBusy5
@@ -79,19 +83,27 @@ OIDs de ejemplo (varían según modelo/fabricante del switch)
 """
 
 CPU_OIDS = [
-    '1.3.6.1.4.1.9.9.109.1.1.1.1.3.1',  # cpmCPUTotal5sec.1 (CISCO-PROCESS-MIB)
-    '1.3.6.1.4.1.9.2.1.57.0',            # avgBusy5 (OLD-CISCO-CPU-MIB)
+    "1.3.6.1.4.1.9.9.109.1.1.1.1.3.1",  # cpmCPUTotal5sec.1 (CISCO-PROCESS-MIB)
+    "1.3.6.1.4.1.9.2.1.57.0",  # avgBusy5 (OLD-CISCO-CPU-MIB)
 ]
 TEMP_OIDS = [
-    '1.3.6.1.4.1.9.9.13.1.3.1.3.1',     # ciscoEnvMonTemperatureStatusValue.1 (si existe)
-    '1.3.6.1.4.1.9.2.1.58.0',            # OID antiguo (no siempre presente)
+    "1.3.6.1.4.1.9.9.13.1.3.1.3.1",  # ciscoEnvMonTemperatureStatusValue.1 (si existe)
+    "1.3.6.1.4.1.9.2.1.58.0",  # OID antiguo (no siempre presente)
 ]
-UPTIME_OID = '1.3.6.1.2.1.1.3.0'
+UPTIME_OID = "1.3.6.1.2.1.1.3.0"
 # Ejemplo simple memoria: usaremos hrMemorySize (total) y un storage allocation para usado podría necesitar más queries.
 # Para simplificar, se deja None o un mock.
 
+
 class SNMPMetricsProvider(MetricsProviderPort):
-    def __init__(self, community: str = 'public', port: int = 161, timeout: int = 2, retries: int = 1, debug: bool = False):
+    def __init__(
+        self,
+        community: str = "public",
+        port: int = 161,
+        timeout: int = 2,
+        retries: int = 1,
+        debug: bool = False,
+    ):
         self.community = community
         self.port = port
         self.timeout = timeout
@@ -101,14 +113,14 @@ class SNMPMetricsProvider(MetricsProviderPort):
     def _get_single_value(self, host: str, oid: str) -> Optional[float]:
         # Para v2c en pysnmp 4/6/7: usar mpModel=1 (v2c)
         mp_model = 1
-        errorIndication, errorStatus, errorIndex, varBinds = _snmp_get_tuple( # type: ignore
-            CommunityData(self.community, mpModel=mp_model), # type: ignore
+        errorIndication, errorStatus, errorIndex, varBinds = _snmp_get_tuple(  # type: ignore
+            CommunityData(self.community, mpModel=mp_model),  # type: ignore
             host,
             self.port,
             self.timeout,
             self.retries,
             ContextData(),
-            ObjectType(ObjectIdentity(oid)), # type: ignore
+            ObjectType(ObjectIdentity(oid)),  # type: ignore
         )
         if errorIndication:
             if self.debug:
@@ -116,12 +128,14 @@ class SNMPMetricsProvider(MetricsProviderPort):
             return None
         if errorStatus:
             if self.debug:
-                print(f"SNMP errorStatus: {errorStatus} at {errorIndex}", file=sys.stderr)
+                print(
+                    f"SNMP errorStatus: {errorStatus} at {errorIndex}", file=sys.stderr
+                )
             return None
-        for varBind in varBinds: # type: ignore
+        for varBind in varBinds:  # type: ignore
             # varBind is a tuple (ObjectIdentity, value)
             try:
-                return float(varBind[1]) # type: ignore
+                return float(varBind[1])  # type: ignore
             except Exception:
                 return None
         return None
